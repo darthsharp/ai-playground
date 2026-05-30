@@ -39,6 +39,8 @@ export interface SessionData {
   openQuestions: string[];
 }
 
+const DEDUP_SCORE_THRESHOLD = 3;
+
 function todayIso(): string {
   return new Date().toISOString().slice(0, 10);
 }
@@ -136,6 +138,32 @@ export class MemoryService {
   async reject(id: string, reason = ""): Promise<void> {
     await this.setStatus(id, "rejected");
     await this.audit({ kind: "nomination-rejected", data: { id, reason } });
+  }
+
+  async promote(id: string): Promise<{ promoted: boolean; path?: string; duplicateOf?: string }> {
+    const cur = await this.latestNomination(id);
+    if (!cur) throw new Error(`unknown nomination ${id}`);
+
+    const hits = await this.search(cur.content, { layers: ["knowledge"], limit: 1 });
+    if (hits.length > 0 && hits[0].score >= DEDUP_SCORE_THRESHOLD) {
+      await this.audit({ kind: "nomination-duplicate", data: { id, duplicateOf: hits[0].id } });
+      return { promoted: false, duplicateOf: hits[0].id };
+    }
+
+    const title = cur.content.split("\n")[0].slice(0, 80);
+    const file = path.join(kbDir(this.repo), `${id}.md`);
+    const frontmatter: KnowledgeFrontmatter = {
+      id,
+      title,
+      tags: [cur.type],
+      enforcement: "soft",
+      source: "nomination",
+      created: new Date().toISOString().slice(0, 10),
+    };
+    await writeEntry(file, { frontmatter, body: cur.content });
+    await this.setStatus(id, "promoted");
+    await this.audit({ kind: "nomination-promoted", data: { id, path: file } });
+    return { promoted: true, path: file };
   }
 
   private async lastHandoff(): Promise<string | undefined> {
