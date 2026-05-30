@@ -28,7 +28,8 @@ describe("makeTools", () => {
   it("exposes the expected tool names", () => {
     expect(tools.map((t) => t.name).sort()).toEqual([
       "memory_audit", "memory_bootstrap", "memory_daily_append",
-      "memory_get", "memory_search", "memory_session_update",
+      "memory_get", "memory_list_nominations", "memory_nominate",
+      "memory_promote", "memory_reject", "memory_search", "memory_session_update",
     ]);
   });
 

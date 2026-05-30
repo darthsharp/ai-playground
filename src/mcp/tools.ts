@@ -74,5 +74,35 @@ export function makeTools(service: MemoryService): ToolDef[] {
         return text("ok");
       },
     },
+    {
+      name: "memory_nominate",
+      description: "Stage a candidate learning in the nominations queue.",
+      inputSchema: { type: z.string(), content: z.string(), evidence: z.string().optional() },
+      handler: async (args) => {
+        const id = await service.nominate({ type: args.type, content: args.content, evidence: args.evidence });
+        return text({ id });
+      },
+    },
+    {
+      name: "memory_list_nominations",
+      description: "List nominations, optionally filtered by status (nominated|proposed|promoted|rejected).",
+      inputSchema: { status: z.enum(["nominated", "proposed", "promoted", "rejected"]).optional() },
+      handler: async (args) => text(await service.listNominations(args.status)),
+    },
+    {
+      name: "memory_promote",
+      description: "Promote a nomination into the knowledge base (skips near-duplicates).",
+      inputSchema: { id: z.string() },
+      handler: async (args) => text(await service.promote(args.id)),
+    },
+    {
+      name: "memory_reject",
+      description: "Reject a nomination with an optional reason.",
+      inputSchema: { id: z.string(), reason: z.string().optional() },
+      handler: async (args) => {
+        await service.reject(args.id, args.reason);
+        return text("ok");
+      },
+    },
   ];
 }
