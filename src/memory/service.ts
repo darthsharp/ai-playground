@@ -51,27 +51,18 @@ export class MemoryService {
     private readonly provider: SearchProvider = new KeywordProvider(),
   ) {}
 
-  async bootstrap(): Promise<BootstrapResult> {
-    const files = await listEntries(kbDir(this.repo));
-    const hardRules: BootstrapResult["hardRules"] = [];
-    for (const file of files) {
-      const entry = await readEntry<KnowledgeFrontmatter>(file);
-      if (entry.frontmatter.enforcement === "hard") {
-        hardRules.push({
-          id: entry.frontmatter.id,
-          title: entry.frontmatter.title,
-          body: entry.body,
-        });
-      }
-    }
-    return { directive: MEMORY_DIRECTIVE, hardRules, lastHandoff: await this.lastHandoff() };
-  }
-
-  async listHardRules(): Promise<HardRule[]> {
+  // Resilient KB scan: a single corrupt/unparseable entry is skipped rather than
+  // aborting the whole scan (so SessionStart bootstrap and enforcement stay alive).
+  private async readHardRules(): Promise<HardRule[]> {
     const files = await listEntries(kbDir(this.repo));
     const rules: HardRule[] = [];
     for (const file of files) {
-      const entry = await readEntry<KnowledgeFrontmatter>(file);
+      let entry;
+      try {
+        entry = await readEntry<KnowledgeFrontmatter>(file);
+      } catch {
+        continue; // skip corrupt entry
+      }
       if (entry.frontmatter.enforcement === "hard") {
         rules.push({
           id: entry.frontmatter.id,
@@ -82,6 +73,15 @@ export class MemoryService {
       }
     }
     return rules;
+  }
+
+  async bootstrap(): Promise<BootstrapResult> {
+    const hardRules = (await this.readHardRules()).map(({ id, title, body }) => ({ id, title, body }));
+    return { directive: MEMORY_DIRECTIVE, hardRules, lastHandoff: await this.lastHandoff() };
+  }
+
+  async listHardRules(): Promise<HardRule[]> {
+    return this.readHardRules();
   }
 
   async check(tool: string, args: unknown): Promise<Verdict> {
