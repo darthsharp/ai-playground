@@ -5,6 +5,7 @@ export interface HookInput {
   prompt?: string;
   tool_name?: string;
   tool_input?: unknown;
+  tool_response?: unknown;
   session_id?: string;
   [key: string]: unknown;
 }

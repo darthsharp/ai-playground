@@ -8,6 +8,7 @@ export default defineConfig({
     "hooks/userPromptSubmit": "src/hooks/userPromptSubmit.ts",
     "hooks/preToolUse": "src/hooks/preToolUse.ts",
     "hooks/stop": "src/hooks/stop.ts",
+    "hooks/postToolUse": "src/hooks/postToolUse.ts",
   },
   format: ["esm"],
   target: "node20",
