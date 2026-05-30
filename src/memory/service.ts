@@ -144,6 +144,10 @@ export class MemoryService {
     const cur = await this.latestNomination(id);
     if (!cur) throw new Error(`unknown nomination ${id}`);
 
+    if (cur.status === "promoted") {
+      return { promoted: true, path: path.join(kbDir(this.repo), `${id}.md`) };
+    }
+
     const hits = await this.search(cur.content, { layers: ["knowledge"], limit: 1 });
     if (hits.length > 0 && hits[0].score >= DEDUP_SCORE_THRESHOLD) {
       await this.audit({ kind: "nomination-duplicate", data: { id, duplicateOf: hits[0].id } });

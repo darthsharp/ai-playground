@@ -38,4 +38,19 @@ describe("MemoryService.promote", () => {
     expect(result.promoted).toBe(false);
     expect(result.duplicateOf).toBe("k-exist");
   });
+
+  it("is idempotent: re-promoting an already-promoted nomination returns success without a self-duplicate", async () => {
+    const id = await svc.nominate({ type: "pattern", content: "Pin dependency versions in lockfiles" });
+    const first = await svc.promote(id);
+    expect(first.promoted).toBe(true);
+
+    const second = await svc.promote(id);
+    expect(second.promoted).toBe(true);
+    expect(second.duplicateOf).toBeUndefined();
+    expect(second.path).toMatch(new RegExp(`${id}\\.md$`));
+
+    // still exactly one promoted record, no duplicate KB churn
+    const latest = (await svc.listNominations()).find((n) => n.id === id);
+    expect(latest?.status).toBe("promoted");
+  });
 });
