@@ -6,9 +6,9 @@ import { MEMORY_DIRECTIVE } from "./directive";
 import { KeywordProvider } from "../search/keyword";
 import type { SearchProvider, SearchHit } from "../search/types";
 import { readEntry, writeEntry, listEntries } from "../storage/markdownStore";
-import { appendJsonl } from "../storage/jsonlStore";
+import { appendJsonl, readJsonl } from "../storage/jsonlStore";
 import {
-  kbDir, sessionFile, dailyFile, auditFile, memoryRoot,
+  kbDir, sessionFile, dailyFile, auditFile, dailyDir,
 } from "../storage/paths";
 import type { MarkdownEntry, KnowledgeFrontmatter, DailyRecord, AuditRecord } from "../types";
 
@@ -54,7 +54,7 @@ export class MemoryService {
   }
 
   private async lastHandoff(): Promise<string | undefined> {
-    const dir = path.join(memoryRoot(this.repo), "daily");
+    const dir = dailyDir(this.repo);
     let names: string[];
     try {
       names = (await fs.readdir(dir)).filter((n) => n.endsWith(".jsonl")).sort();
@@ -62,8 +62,7 @@ export class MemoryService {
       return undefined;
     }
     for (const name of names.reverse()) {
-      const raw = await fs.readFile(path.join(dir, name), "utf8");
-      const records = raw.split("\n").filter((l) => l.trim()).map((l) => JSON.parse(l) as DailyRecord);
+      const records = await readJsonl<DailyRecord>(path.join(dir, name));
       const handoff = [...records].reverse().find((r) => r.kind === "handoff");
       if (handoff) return handoff.text;
     }

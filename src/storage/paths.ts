@@ -23,8 +23,12 @@ export function sessionFile(repoRoot: string, sessionId: string): string {
   return path.join(memoryRoot(repoRoot), "sessions", `${safeName(sessionId)}.md`);
 }
 
+export function dailyDir(repoRoot: string): string {
+  return path.join(memoryRoot(repoRoot), "daily");
+}
+
 export function dailyFile(repoRoot: string, isoDate: string): string {
-  return path.join(memoryRoot(repoRoot), "daily", `${isoDate}.jsonl`);
+  return path.join(dailyDir(repoRoot), `${isoDate}.jsonl`);
 }
 
 export function nominationsFile(repoRoot: string): string {
