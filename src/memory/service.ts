@@ -121,6 +121,23 @@ export class MemoryService {
     return status ? all.filter((n) => n.status === status) : all;
   }
 
+  private async latestNomination(id: string): Promise<NominationRecord | undefined> {
+    return (await this.listNominations()).find((n) => n.id === id);
+  }
+
+  async setStatus(id: string, status: NominationStatus): Promise<void> {
+    const cur = await this.latestNomination(id);
+    if (!cur) throw new Error(`unknown nomination ${id}`);
+    await appendJsonl(nominationsFile(this.repo), {
+      ...cur, status, updated: new Date().toISOString(),
+    });
+  }
+
+  async reject(id: string, reason = ""): Promise<void> {
+    await this.setStatus(id, "rejected");
+    await this.audit({ kind: "nomination-rejected", data: { id, reason } });
+  }
+
   private async lastHandoff(): Promise<string | undefined> {
     const dir = dailyDir(this.repo);
     let names: string[];
