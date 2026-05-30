@@ -10,7 +10,21 @@ import { appendJsonl, readJsonl } from "../storage/jsonlStore";
 import {
   kbDir, sessionFile, dailyFile, auditFile, dailyDir,
 } from "../storage/paths";
-import type { MarkdownEntry, KnowledgeFrontmatter, DailyRecord, AuditRecord } from "../types";
+import type { MarkdownEntry, KnowledgeFrontmatter, DailyRecord, AuditRecord, MatchCondition } from "../types";
+import { evaluateMatch } from "../enforce/match";
+
+export interface Verdict {
+  allow: boolean;
+  ruleId?: string;
+  reason?: string;
+}
+
+export interface HardRule {
+  id: string;
+  title: string;
+  body: string;
+  match?: MatchCondition;
+}
 
 export interface BootstrapResult {
   directive: string;
@@ -51,6 +65,39 @@ export class MemoryService {
       }
     }
     return { directive: MEMORY_DIRECTIVE, hardRules, lastHandoff: await this.lastHandoff() };
+  }
+
+  async listHardRules(): Promise<HardRule[]> {
+    const files = await listEntries(kbDir(this.repo));
+    const rules: HardRule[] = [];
+    for (const file of files) {
+      const entry = await readEntry<KnowledgeFrontmatter>(file);
+      if (entry.frontmatter.enforcement === "hard") {
+        rules.push({
+          id: entry.frontmatter.id,
+          title: entry.frontmatter.title,
+          body: entry.body,
+          match: entry.frontmatter.match,
+        });
+      }
+    }
+    return rules;
+  }
+
+  async check(tool: string, args: unknown): Promise<Verdict> {
+    const rules = await this.listHardRules();
+    for (const rule of rules) {
+      if (rule.match && evaluateMatch(rule.match, tool, args)) {
+        const verdict: Verdict = {
+          allow: false,
+          ruleId: rule.id,
+          reason: `Blocked by hard rule "${rule.title}": ${rule.body}`,
+        };
+        await this.audit({ kind: "verdict", data: { ...verdict, tool } });
+        return verdict;
+      }
+    }
+    return { allow: true };
   }
 
   private async lastHandoff(): Promise<string | undefined> {
