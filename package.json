@@ -4,6 +4,7 @@
   "type": "module",
   "private": true,
   "bin": {
+    "claude-memory": "dist/cli/main.js",
     "claude-memory-mcp": "dist/mcp/main.js"
   },
   "scripts": {
