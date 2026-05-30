@@ -1,0 +1,110 @@
+import path from "node:path";
+import { randomUUID } from "node:crypto";
+import { promises as fs } from "node:fs";
+import { collectDocs } from "./docs";
+import { MEMORY_DIRECTIVE } from "./directive";
+import { KeywordProvider } from "../search/keyword";
+import type { SearchProvider, SearchHit } from "../search/types";
+import { readEntry, writeEntry, listEntries } from "../storage/markdownStore";
+import { appendJsonl } from "../storage/jsonlStore";
+import {
+  kbDir, sessionFile, dailyFile, auditFile, memoryRoot,
+} from "../storage/paths";
+import type { MarkdownEntry, KnowledgeFrontmatter, DailyRecord, AuditRecord } from "../types";
+
+export interface BootstrapResult {
+  directive: string;
+  hardRules: Array<{ id: string; title: string; body: string }>;
+  lastHandoff?: string;
+}
+
+export interface SessionData {
+  focus: string;
+  tasks: string[];
+  openQuestions: string[];
+}
+
+function todayIso(): string {
+  return new Date().toISOString().slice(0, 10);
+}
+function yearMonth(): string {
+  return new Date().toISOString().slice(0, 7);
+}
+
+export class MemoryService {
+  constructor(
+    private readonly repo: string,
+    private readonly provider: SearchProvider = new KeywordProvider(),
+  ) {}
+
+  async bootstrap(): Promise<BootstrapResult> {
+    const files = await listEntries(kbDir(this.repo));
+    const hardRules: BootstrapResult["hardRules"] = [];
+    for (const file of files) {
+      const entry = await readEntry<KnowledgeFrontmatter>(file);
+      if (entry.frontmatter.enforcement === "hard") {
+        hardRules.push({
+          id: entry.frontmatter.id,
+          title: entry.frontmatter.title,
+          body: entry.body,
+        });
+      }
+    }
+    return { directive: MEMORY_DIRECTIVE, hardRules, lastHandoff: await this.lastHandoff() };
+  }
+
+  private async lastHandoff(): Promise<string | undefined> {
+    const dir = path.join(memoryRoot(this.repo), "daily");
+    let names: string[];
+    try {
+      names = (await fs.readdir(dir)).filter((n) => n.endsWith(".jsonl")).sort();
+    } catch {
+      return undefined;
+    }
+    for (const name of names.reverse()) {
+      const raw = await fs.readFile(path.join(dir, name), "utf8");
+      const records = raw.split("\n").filter((l) => l.trim()).map((l) => JSON.parse(l) as DailyRecord);
+      const handoff = [...records].reverse().find((r) => r.kind === "handoff");
+      if (handoff) return handoff.text;
+    }
+    return undefined;
+  }
+
+  async search(query: string, opts: { layers?: string[]; limit?: number } = {}): Promise<SearchHit[]> {
+    let docs = await collectDocs(this.repo);
+    if (opts.layers && opts.layers.length > 0) {
+      docs = docs.filter((d) => opts.layers!.includes(d.layer));
+    }
+    return this.provider.search(query, docs, opts.limit ?? 8);
+  }
+
+  async get(id: string): Promise<MarkdownEntry | null> {
+    const docs = await collectDocs(this.repo);
+    const match = docs.find((d) => d.id === id);
+    if (!match) return null;
+    return readEntry(match.path);
+  }
+
+  async sessionUpdate(sessionId: string, data: SessionData): Promise<void> {
+    const body = [
+      `## Focus`, data.focus, ``,
+      `## Tasks`, ...data.tasks.map((t) => `- ${t}`), ``,
+      `## Open Questions`, ...data.openQuestions.map((q) => `- ${q}`),
+    ].join("\n");
+    const entry: MarkdownEntry<{ session: string; updated: string }> = {
+      frontmatter: { session: sessionId, updated: new Date().toISOString() },
+      body,
+    };
+    await writeEntry(sessionFile(this.repo, sessionId), entry);
+  }
+
+  async dailyAppend(record: Omit<DailyRecord, "ts">): Promise<void> {
+    const full: DailyRecord = { ts: new Date().toISOString(), ...record };
+    await appendJsonl(dailyFile(this.repo, todayIso()), full);
+  }
+
+  async audit(record: Omit<AuditRecord, "id" | "ts">): Promise<void> {
+    const full: AuditRecord = { id: randomUUID(), ts: new Date().toISOString(), ...record };
+    await appendJsonl(auditFile(this.repo, yearMonth()), full);
+  }
+}
