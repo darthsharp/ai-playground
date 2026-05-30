@@ -8,9 +8,10 @@ import type { SearchProvider, SearchHit } from "../search/types";
 import { readEntry, writeEntry, listEntries } from "../storage/markdownStore";
 import { appendJsonl, readJsonl } from "../storage/jsonlStore";
 import {
-  kbDir, sessionFile, dailyFile, auditFile, dailyDir,
+  kbDir, sessionFile, dailyFile, auditFile, dailyDir, nominationsFile,
 } from "../storage/paths";
-import type { MarkdownEntry, KnowledgeFrontmatter, DailyRecord, AuditRecord, MatchCondition } from "../types";
+import type { MarkdownEntry, KnowledgeFrontmatter, DailyRecord, AuditRecord, MatchCondition, NominationRecord, NominationStatus } from "../types";
+import { reduceNominations } from "./nominations";
 import { evaluateMatch } from "../enforce/match";
 
 export interface Verdict {
@@ -98,6 +99,26 @@ export class MemoryService {
       }
     }
     return { allow: true };
+  }
+
+  async nominate(input: { type: string; content: string; evidence?: string }): Promise<string> {
+    const now = new Date().toISOString();
+    const rec: NominationRecord = {
+      id: randomUUID(),
+      status: "nominated",
+      type: input.type,
+      content: input.content,
+      evidence: input.evidence,
+      created: now,
+      updated: now,
+    };
+    await appendJsonl(nominationsFile(this.repo), rec);
+    return rec.id;
+  }
+
+  async listNominations(status?: NominationStatus): Promise<NominationRecord[]> {
+    const all = reduceNominations(await readJsonl<NominationRecord>(nominationsFile(this.repo)));
+    return status ? all.filter((n) => n.status === status) : all;
   }
 
   private async lastHandoff(): Promise<string | undefined> {
