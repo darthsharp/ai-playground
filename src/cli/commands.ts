@@ -3,6 +3,7 @@ import path from "node:path";
 import { scaffold } from "./scaffold";
 import { patchClaudeMd } from "./claudemd";
 import { patchSettings } from "./settings";
+import { copyReviewCommand, patchAgentPreamble } from "./install-extras";
 import { memoryRoot, configFile, nominationsFile } from "../storage/paths";
 import { readJsonl } from "../storage/jsonlStore";
 import type { NominationRecord } from "../types";
@@ -11,6 +12,8 @@ export async function init(repo: string): Promise<void> {
   await scaffold(repo);
   await patchClaudeMd(repo);
   await patchSettings(repo);
+  await copyReviewCommand(repo);
+  await patchAgentPreamble(repo);
 }
 
 // update re-runs the same idempotent steps; structure/config are preserved.
