@@ -21,7 +21,12 @@ async function docsForLayer(spec: LayerSpec): Promise<SearchDoc[]> {
   const files = await listEntries(spec.dir);
   const docs: SearchDoc[] = [];
   for (const file of files) {
-    const entry = await readEntry(file);
+    let entry;
+    try {
+      entry = await readEntry(file);
+    } catch {
+      continue; // skip a corrupt entry, consistent with readHardRules
+    }
     const fm = entry.frontmatter as { id?: string; title?: string };
     const base = path.basename(file, ".md");
     docs.push({
